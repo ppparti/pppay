@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="application-name" content="pppay">
+<meta name="apple-mobile-web-app-title" content="pppay">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="pppay is a private expense and income tracker, stored in your own Dropbox.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000416">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>pppay</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#000416}
+body{
+  font-family:-apple-system, BlinkMacSystemFont, "avenir next", avenir, "segoe ui", "helvetica neue", helvetica, Cantarell, Ubuntu, roboto, noto, arial, sans-serif;
+  color:rgba(255,255,255,.92);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  min-height:100vh;
+  position:relative;
+  overflow-x:hidden;
+}
+
+.wrap{position:relative;z-index:1;max-width:720px;margin:0 auto;padding:calc(76px + env(safe-area-inset-top)) 16px 140px}
+
+/* month headline — sticky, glassy */
+.month{
+  position:sticky;top:0;z-index:2;
+  display:flex;align-items:baseline;gap:8px;
+  margin:0 -16px;padding:14px 16px 10px;
+  background:rgba(0,4,22,.72);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  backdrop-filter:blur(14px) saturate(140%);
+  border-bottom:1px solid rgba(255,255,255,.1);
+}
+.month h2{font-size:15px;font-weight:600;letter-spacing:.01em;color:rgba(255,255,255,.92)}
+
+/* entries */
+#list > div + div{margin-top:20px}
+ul.entries{list-style:none}
+
+/* month overview — grouped by year */
+#monthList > div + div{margin-top:20px}
+.year-header{
+  position:sticky;top:0;z-index:2;
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:0 -16px;padding:14px 16px 10px;
+  background:rgba(0,4,22,.72);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  backdrop-filter:blur(14px) saturate(140%);
+  border-bottom:1px solid rgba(255,255,255,.1);
+}
+.year-header .year{font-size:17px;font-weight:700;color:rgba(255,255,255,.92)}
+.year-header .year-total{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.year-header .year-total.pos{color:rgba(255,255,255,.92)}
+.year-header .year-total.neg{color:#A178BA}
+ul.months{list-style:none}
+li.month-row{
+  display:flex;align-items:center;justify-content:space-between;
+  margin:0 -16px;padding:8px 20px;cursor:pointer;
+}
+li.month-row:active{background:#0B133B}
+@media(hover:hover){li.month-row:hover{background:#0B133B}}
+.month-row .m-name{font-size:13px;font-weight:600;color:rgba(255,255,255,.92)}
+.month-row .m-total{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.month-row .m-total.pos{color:rgba(255,255,255,.92)}
+.month-row .m-total.neg{color:#A178BA}
+li.entry{
+  display:grid;
+  grid-template-columns:28px 1fr auto;
+  gap:10px;
+  align-items:start;
+  margin:0 -16px;
+  padding:13px 20px;
+  cursor:pointer;
+}
+li.entry:active{background:#0B133B}
+@media(hover:hover){li.entry:hover{background:#0B133B}}
+
+.date{text-align:center;line-height:1.15;padding-top:1px}
+.date .d{display:block;font-size:13px;line-height:1.2;font-weight:600;color:rgba(255,255,255,.92)}
+.date .m{display:block;font-size:10px;color:#8E929F;text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
+
+.mid{min-width:0;line-height:1.3}
+.cat{display:block;font-size:12px;line-height:1.2;font-weight:400;color:#8E929F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.cat.empty{color:rgba(255,255,255,.3);font-weight:400}
+.detail{display:block;font-size:13px;font-weight:600;color:rgba(255,255,255,.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail.empty{color:rgba(255,255,255,.3)}
+
+.amount{
+  text-align:right;
+  font-size:13px;font-weight:600;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.amount.income{color:#C8E598}
+.amount.expense{color:rgba(255,255,255,.92)}
+
+@media(min-width:560px){
+  li.entry{grid-template-columns:36px 1fr auto;gap:12px;padding:15px 22px}
+  .date .d{font-size:15px}
+  .detail{font-size:15px}
+  .amount{font-size:15px}
+}
+
+/* edit overlay */
+.backdrop{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .3s}
+.backdrop.open{opacity:1;pointer-events:auto}
+
+.sheet{
+  position:fixed;left:0;right:0;bottom:0;
+  top:calc(env(safe-area-inset-top) + 28px);
+  z-index:11;
+  display:flex;justify-content:center;
+  transform:translateY(100%);
+  transition:transform .35s cubic-bezier(.32,.72,0,1);
+  pointer-events:none;
+}
+.sheet.open{transform:translateY(0);pointer-events:auto}
+.sheet.dragging{transition:none}
+.sheet-inner{
+  width:100%;max-width:720px;height:100%;
+  background:#000936;
+  border-radius:20px 20px 0 0;
+  display:flex;flex-direction:column;
+  box-shadow:0 -8px 40px rgba(0,0,0,.4);
+  overflow:hidden;
+}
+.handle-area{display:flex;justify-content:center;padding:10px 0 4px;flex:none;touch-action:none;cursor:grab}
+.handle{width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
+.sheet-topbar{display:flex;align-items:center;justify-content:space-between;padding:4px 16px 8px;flex:none}
+.icon-btn{width:40px;height:40px;border:0;border-radius:999px;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
+.icon-btn:active{background:rgba(255,255,255,.1)}
+@media(hover:hover){.icon-btn:hover{background:rgba(255,255,255,.08)}}
+.sheet-body{
+  flex:1;overflow:auto;
+  padding:24px 20px 24px;
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  -webkit-overflow-scrolling:touch;
+}
+.amount-input{
+  width:100%;max-width:280px;
+  border:0;background:transparent;outline:0;
+  color:#fff;font:inherit;font-weight:700;font-size:40px;
+  text-align:center;margin-bottom:24px;
+  -webkit-appearance:none;appearance:none;
+}
+.amount-input::-webkit-outer-spin-button,.amount-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.amount-input::placeholder{color:#8E929F}
+.field{display:block;margin-bottom:28px;width:100%;max-width:280px;text-align:center}
+.field span{display:block;font-size:12px;font-weight:600;color:#8E929F;margin-bottom:6px;text-align:center}
+.field input{width:100%;border:0;background:transparent;padding:0;color:#fff;font:inherit;font-size:15px;text-align:center;-webkit-appearance:none;appearance:none}
+.field input:focus{outline:0}
+.field input::placeholder{color:#8E929F}
+.field-value{display:block;width:100%;border:0;background:transparent;padding:0;color:#fff;font:inherit;font-size:15px;text-align:center;cursor:pointer}
+
+.toggle{position:relative;display:flex;width:100%;max-width:280px;height:40px;margin-bottom:28px;border:0;border-radius:999px;background:rgba(48,95,227,.3);overflow:hidden}
+.toggle-thumb{position:absolute;top:0;left:0;width:50%;height:100%;border-radius:999px;background:#fff;transform:translateX(0);transition:transform .25s cubic-bezier(.4,0,.2,1),background-color .25s}
+.toggle-btn{position:relative;z-index:1;flex:1;height:100%;border:0;background:transparent;color:rgba(255,255,255,.65);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:color .25s}
+.toggle-btn[aria-pressed="true"]{color:#000936}
+@media(hover:hover){.toggle-btn:not([aria-pressed="true"]):hover{color:rgba(255,255,255,.85)}}
+.sheet-footer{flex:none;display:flex;justify-content:center}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:56px;border:0;font:inherit;font-size:15px;font-weight:600;cursor:pointer;background:#00299C;color:#fff;text-align:center;padding-bottom:env(safe-area-inset-bottom)}
+.btn:active{opacity:.9}
+@media(hover:hover){.btn:hover{background:#1A3DB0}}
+
+.confirm{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.6)}
+.confirm[hidden]{display:none}
+.confirm-box{width:100%;max-width:300px;background:#000936;border-radius:20px;padding:24px}
+.confirm-box p{color:#fff;font-size:15px;font-weight:600;margin-bottom:20px;text-align:center}
+.confirm-actions{display:flex;flex-direction:row;gap:10px}
+.btn-ghost{flex:1;height:46px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.btn-danger{flex:1;height:46px;border:0;border-radius:999px;background:#F28C6D;color:#000936;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+@media(hover:hover){
+  .btn-ghost:hover{background:rgba(255,255,255,.2)}
+  .btn-danger:hover{background:#F5A287}
+}
+
+/* date picker — centered overlay, not full screen */
+.cal-backdrop{position:fixed;inset:0;z-index:21;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s}
+.cal-backdrop.open{opacity:1;pointer-events:auto}
+.calendar{
+  position:fixed;top:50%;left:50%;z-index:22;
+  width:calc(100% - 48px);max-width:300px;
+  background:#000936;
+  border-radius:20px;
+  overflow:hidden;
+  transform:translate(-50%,-50%) scale(.94);
+  opacity:0;
+  pointer-events:none;
+  transition:transform .25s cubic-bezier(.32,.72,0,1), opacity .2s;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);
+}
+.calendar.open{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto}
+.cal-pad{padding:20px}
+.cal-monthrow{display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;flex:none}
+.cal-title{font-size:15px;font-weight:700;color:rgba(255,255,255,.92)}
+.cal-nav{width:28px;height:28px;border:0;background:transparent;color:rgba(255,255,255,.8);display:grid;place-items:center;cursor:pointer;border-radius:999px}
+.cal-nav:active{background:rgba(255,255,255,.1)}
+@media(hover:hover){.cal-nav:hover{background:rgba(255,255,255,.08)}}
+.cal-weekdays{display:grid;grid-template-columns:repeat(7,1fr);padding:0 0 4px;flex:none}
+.cal-weekdays span{display:block;text-align:center;font-size:9px;font-weight:600;color:#8E929F;text-transform:uppercase}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;padding:0 0 6px;flex:none;min-height:218px;align-content:start}
+.cal-day{display:flex;align-items:center;justify-content:center;height:32px;border:0;background:transparent;color:rgba(255,255,255,.92);font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:999px;margin:0 auto;width:32px}
+.cal-day.outside{color:rgba(255,255,255,.25);font-weight:400;cursor:default}
+.cal-day.selected{background:#fff;color:#000936}
+@media(hover:hover){.cal-day:not(.outside):not(.selected):hover{background:rgba(255,255,255,.1)}}
+.cal-bottom{padding:8px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;flex:none}
+.cal-ok{width:100%;height:40px;border:0;border-radius:999px;background:#fff;color:#000936;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.cal-today{height:40px;width:100%;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid rgba(255,255,255,.25);border-radius:999px;color:rgba(255,255,255,.8);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.cal-today:active{background:rgba(255,255,255,.08)}
+@media(hover:hover){
+  .cal-ok:hover{background:rgba(255,255,255,.85)}
+  .cal-today:hover{background:rgba(255,255,255,.08)}
+}
+
+/* top bar — search & settings, matches the bottom tab bar once scrolled */
+.top-bar{
+  position:fixed;top:0;left:0;right:0;z-index:5;
+  display:flex;align-items:center;justify-content:space-between;
+  height:calc(56px + env(safe-area-inset-top));
+  padding:env(safe-area-inset-top) 16px 0;
+  background:transparent;
+  border-bottom:1px solid transparent;
+  transition:background-color .25s, border-color .25s;
+}
+.top-bar.scrolled{
+  background:rgba(11,19,59,.65);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  backdrop-filter:blur(14px) saturate(140%);
+  border-bottom:1px solid rgba(106,121,163,.2);
+}
+.top-bar-btn{
+  width:44px;height:44px;border:0;background:transparent;
+  color:#fff;display:grid;place-items:center;cursor:pointer;
+  transition:transform .15s ease;
+}
+.top-bar-btn:active{transform:scale(.92)}
+
+.bottom-panel{
+  position:fixed;left:0;right:0;bottom:0;z-index:5;
+  overflow:hidden;
+  display:flex;flex-direction:column;align-items:stretch;
+}
+
+.view-switch{
+  position:relative;display:flex;align-items:center;justify-content:center;gap:24px;
+  height:56px;
+  background:rgba(11,19,59,.65);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  backdrop-filter:blur(14px) saturate(140%);
+  border-top:1px solid rgba(106,121,163,.2);
+}
+.view-switch-thumb{display:none}
+.view-switch-btn{
+  position:relative;z-index:1;width:40px;height:40px;border:0;background:transparent;
+  color:#4F5B7E;display:grid;place-items:center;cursor:pointer;
+}
+.view-switch-btn[aria-pressed="true"]{color:#347BFF}
+@media(hover:hover){.view-switch-btn:not([aria-pressed="true"]):hover{color:#8E929F}}
+
+.fab-add{
+  width:100%;height:56px;border:0;background:#00299C;color:#fff;
+  font:inherit;font-size:15px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;
+  padding-bottom:env(safe-area-inset-bottom);
+  cursor:pointer;
+}
+.fab-add:active{opacity:.9}
+@media(hover:hover){.fab-add:hover{background:#1A3DB0}}
+
+/* category view — date range filter chips */
+.range-bar{
+  position:sticky;top:0;z-index:2;
+  display:flex;gap:8px;overflow-x:auto;
+  margin:0 -16px;padding:14px 16px;
+  background:rgba(0,4,22,.72);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  backdrop-filter:blur(14px) saturate(140%);
+  border-bottom:1px solid rgba(255,255,255,.1);
+  scrollbar-width:none;
+}
+.range-bar::-webkit-scrollbar{display:none}
+.range-chip{
+  flex:none;height:36px;padding:0 16px;border:1px solid rgba(255,255,255,.25);border-radius:999px;
+  background:transparent;color:rgba(255,255,255,.8);font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+  white-space:nowrap;
+}
+.range-chip[aria-pressed="true"]{background:#fff;color:#000936;border-color:#fff}
+@media(hover:hover){.range-chip:not([aria-pressed="true"]):hover{background:rgba(255,255,255,.08)}}
+
+/* month detail — categories for one month, swipeable */
+.month-detail{
+  position:fixed;top:calc(56px + env(safe-area-inset-top));left:0;right:0;bottom:112px;z-index:3;
+  background:#000416;
+  display:none;
+  flex-direction:column;
+}
+.month-detail.open{display:flex}
+.md-header{
+  display:flex;align-items:center;gap:12px;
+  padding:16px 16px 14px;
+  flex:none;
+}
+.md-back{width:40px;height:40px;border:0;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.md-back:active{background:rgba(255,255,255,.1)}
+@media(hover:hover){.md-back:hover{background:rgba(255,255,255,.08)}}
+.md-title{font-size:17px;font-weight:700;color:rgba(255,255,255,.92);flex:1}
+.md-total{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.md-total.pos{color:rgba(255,255,255,.92)}
+.md-total.neg{color:#A178BA}
+.md-body{flex:1;overflow-y:auto;padding:0 16px 24px;touch-action:pan-y}
+.md-dots{
+  flex:none;display:flex;justify-content:center;gap:6px;overflow-x:auto;
+  padding:12px 16px;
+  scrollbar-width:none;
+}
+.md-dots::-webkit-scrollbar{display:none}
+.md-dot{flex:none;width:6px;height:6px;border-radius:999px;background:rgba(255,255,255,.25);transition:width .2s,background-color .2s}
+.md-dot.active{background:#fff;width:16px}
+
+/* settings — Dropbox connection */
+.settings-status{color:#8E929F;font-size:13px;font-weight:600;margin-bottom:20px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <main id="list" style="display:none"></main>
+  <main id="monthList"></main>
+  <main id="categoryList" style="display:none"></main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-inner">
+    <div class="handle-area" id="handle"><div class="handle"></div></div>
+    <div class="sheet-topbar">
+      <button type="button" class="icon-btn" id="deleteBtn" aria-label="Delete entry"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5h13M5.5 3.5v-2h5v2M3 3.5l1 11h8l1-11M6.5 6.5v5M9.5 6.5v5"/></svg></button>
+      <button type="button" class="icon-btn" id="closeBtn" aria-label="Close"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="2"/></svg></button>
+    </div>
+    <div class="sheet-body">
+      <input type="number" id="f-amount" class="amount-input" inputmode="decimal" step="0.01" min="0" placeholder="Amount">
+      <div class="toggle" id="toggle">
+        <div class="toggle-thumb" id="toggleThumb"></div>
+        <button type="button" class="toggle-btn" id="typeExpense" aria-pressed="true">Expense</button>
+        <button type="button" class="toggle-btn" id="typeIncome" aria-pressed="false">Income</button>
+      </div>
+      <label class="field"><span>Date</span><button type="button" class="field-value" id="f-date"></button></label>
+      <label class="field"><span>Category</span><input type="text" id="f-category" placeholder="e.g. Groceries" autocomplete="off"></label>
+      <label class="field"><span>Detail</span><input type="text" id="f-detail" placeholder="Optional note" autocomplete="off"></label>
+    </div>
+    <div class="sheet-footer">
+      <button type="button" class="btn save" id="saveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="cal-backdrop" id="rangeBackdrop"></div>
+<div class="calendar" id="rangeModal">
+  <div class="cal-pad">
+    <div class="cal-title" style="margin-bottom:10px">Custom range</div>
+    <label class="field"><span>From</span><button type="button" class="field-value" id="rangeFromBtn"></button></label>
+    <label class="field"><span>To</span><button type="button" class="field-value" id="rangeToBtn"></button></label>
+    <div class="cal-bottom">
+      <button type="button" class="cal-today" id="rangeCancel">Cancel</button>
+      <button type="button" class="cal-ok" id="rangeApply">Apply</button>
+    </div>
+  </div>
+</div>
+
+<div class="cal-backdrop" id="calBackdrop"></div>
+<div class="calendar" id="calendar">
+  <div class="cal-pad">
+    <div class="cal-monthrow">
+      <button type="button" class="cal-nav" id="calPrev" aria-label="Previous month"><svg width="9" height="14" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2L2 8l6 6"/></svg></button>
+      <div class="cal-title" id="calTitle"></div>
+      <button type="button" class="cal-nav" id="calNext" aria-label="Next month"><svg width="9" height="14" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/></svg></button>
+    </div>
+    <div class="cal-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-bottom">
+      <button type="button" class="cal-today" id="calToday">Today</button>
+      <button type="button" class="cal-ok" id="calOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="confirm" id="confirm" hidden>
+  <div class="confirm-box">
+    <p>Delete this entry?</p>
+    <div class="confirm-actions">
+      <button type="button" class="btn-ghost" id="confirmCancel">Cancel</button>
+      <button type="button" class="btn-danger" id="confirmDelete">Delete entry</button>
+    </div>
+  </div>
+</div>
+
+<div class="confirm" id="settingsModal" hidden>
+  <div class="confirm-box" style="text-align:left">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <span style="font-size:15px;font-weight:700;color:#fff">Dropbox sync</span>
+      <button type="button" class="icon-btn" id="settingsClose" aria-label="Close" style="width:32px;height:32px"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="2"/></svg></button>
+    </div>
+    <div class="settings-status" id="settingsStatus"></div>
+    <label class="field" style="max-width:none;margin-bottom:20px">
+      <span>Dropbox App Key</span>
+      <input type="text" id="settingsAppKey" placeholder="Paste your Dropbox App Key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </label>
+    <button type="button" class="cal-ok" id="settingsActionBtn">Connect to Dropbox</button>
+  </div>
+</div>
+
+<div class="month-detail" id="monthDetail">
+  <div class="md-header">
+    <button type="button" class="md-back" id="mdBack" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="md-title" id="mdTitle"></div>
+    <div class="md-total" id="mdTotal"></div>
+  </div>
+  <div class="md-body" id="mdBody"></div>
+  <div class="md-dots" id="mdDots"></div>
+</div>
+
+<div class="top-bar" id="topBar">
+  <button type="button" class="top-bar-btn" id="fabSettings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></button>
+  <button type="button" class="top-bar-btn" id="fabSearch" aria-label="Search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+</div>
+
+<div class="bottom-panel">
+  <div class="view-switch" id="viewSwitch">
+    <div class="view-switch-thumb" id="viewSwitchThumb"></div>
+    <button type="button" class="view-switch-btn" data-view="list" aria-pressed="false" aria-label="List view"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="5" width="16" height="2.2" rx="1.1"/><rect x="4" y="10.9" width="16" height="2.2" rx="1.1"/><rect x="4" y="16.8" width="16" height="2.2" rx="1.1"/></svg></button>
+    <button type="button" class="view-switch-btn" data-view="month" aria-pressed="true" aria-label="Month view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>
+    <button type="button" class="view-switch-btn" data-view="category" aria-pressed="false" aria-label="Category view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41L13.42 20.58a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none"/></svg></button>
+  </div>
+
+  <button type="button" class="fab-add" id="fabAdd" aria-label="Add entry">Add Entry</button>
+</div>
+
+<script>
+"use strict";
+
+// ---- entries are loaded from/saved to your own Dropbox (App Folder) ----
+const entries = [];
+
+const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const weekdays = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const fmt = n => (n<0?"\u2212":"")+Math.abs(n).toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});
+const iso = d => { const dt=new Date(d); return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0"); };
+
+/* ---------- Dropbox sync (OAuth2 + PKCE, no server, no secret) ---------- */
+const DBX_AUTHORIZE = "https://www.dropbox.com/oauth2/authorize";
+const DBX_TOKEN = "https://api.dropboxapi.com/oauth2/token";
+const DBX_DATA_PATH = "/pppay-data.json";
+const LS_APP_KEY = "pppay_dbx_app_key";
+const LS_REFRESH_TOKEN = "pppay_dbx_refresh_token";
+const SS_VERIFIER = "pppay_dbx_verifier";
+
+let dbxAccessToken = "", dbxAccessTokenExpiry = 0;
+
+function b64url(buffer){
+  let str = btoa(String.fromCharCode(...new Uint8Array(buffer)));
+  return str.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function randomVerifier(){
+  const bytes = new Uint8Array(64);
+  crypto.getRandomValues(bytes);
+  return b64url(bytes.buffer);
+}
+async function sha256(str){
+  return await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+}
+function getAppKey(){ return localStorage.getItem(LS_APP_KEY) || ""; }
+function getRefreshToken(){ return localStorage.getItem(LS_REFRESH_TOKEN) || ""; }
+function isConnected(){ return !!getRefreshToken(); }
+function redirectUri(){ return window.location.origin + window.location.pathname; }
+
+async function connectDropbox(appKey){
+  localStorage.setItem(LS_APP_KEY, appKey);
+  const verifier = randomVerifier();
+  sessionStorage.setItem(SS_VERIFIER, verifier);
+  const challenge = b64url(await sha256(verifier));
+  const params = new URLSearchParams({
+    client_id: appKey,
+    response_type: "code",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    token_access_type: "offline",
+    redirect_uri: redirectUri()
+  });
+  window.location.assign(DBX_AUTHORIZE + "?" + params.toString());
+}
+function disconnectDropbox(){
+  localStorage.removeItem(LS_REFRESH_TOKEN);
+  dbxAccessToken = ""; dbxAccessTokenExpiry = 0;
+  renderSettings();
+}
+async function exchangeCodeForToken(code){
+  const verifier = sessionStorage.getItem(SS_VERIFIER) || "";
+  const appKey = getAppKey();
+  const body = new URLSearchParams({
+    code,
+    grant_type: "authorization_code",
+    client_id: appKey,
+    code_verifier: verifier,
+    redirect_uri: redirectUri()
+  });
+  const res = await fetch(DBX_TOKEN, {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body});
+  if(!res.ok) throw new Error("token exchange failed: "+res.status);
+  const json = await res.json();
+  if(json.refresh_token) localStorage.setItem(LS_REFRESH_TOKEN, json.refresh_token);
+  if(json.access_token){ dbxAccessToken=json.access_token; dbxAccessTokenExpiry=Date.now()+((json.expires_in||14400)*1000)-60000; }
+  sessionStorage.removeItem(SS_VERIFIER);
+}
+async function getAccessToken(){
+  if(dbxAccessToken && Date.now()<dbxAccessTokenExpiry) return dbxAccessToken;
+  const refreshToken = getRefreshToken();
+  const appKey = getAppKey();
+  if(!refreshToken || !appKey) throw new Error("not connected");
+  const body = new URLSearchParams({grant_type:"refresh_token", refresh_token:refreshToken, client_id:appKey});
+  const res = await fetch(DBX_TOKEN, {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body});
+  if(!res.ok) throw new Error("refresh failed: "+res.status);
+  const json = await res.json();
+  dbxAccessToken = json.access_token;
+  dbxAccessTokenExpiry = Date.now()+((json.expires_in||14400)*1000)-60000;
+  return dbxAccessToken;
+}
+async function dbxLoadEntries(){
+  const token = await getAccessToken();
+  const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+    method:"POST",
+    headers:{
+      "Authorization":"Bearer "+token,
+      "Dropbox-API-Arg": JSON.stringify({path:DBX_DATA_PATH})
+    }
+  });
+  if(res.status===409) return []; // no file yet — first run
+  if(!res.ok) throw new Error("download failed: "+res.status);
+  const text = await res.text();
+  try{ const parsed=JSON.parse(text); return Array.isArray(parsed)?parsed:[]; }catch(e){ return []; }
+}
+let saveQueued=false, saveInFlight=false;
+async function dbxSaveEntries(){
+  if(saveInFlight){ saveQueued=true; return; }
+  saveInFlight=true;
+  setSyncStatus("saving");
+  try{
+    const token = await getAccessToken();
+    const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+      method:"POST",
+      headers:{
+        "Authorization":"Bearer "+token,
+        "Content-Type":"application/octet-stream",
+        "Dropbox-API-Arg": JSON.stringify({path:DBX_DATA_PATH, mode:"overwrite", mute:true})
+      },
+      body: JSON.stringify(entries)
+    });
+    if(!res.ok) throw new Error("upload failed: "+res.status);
+    setSyncStatus("ok");
+  }catch(err){
+    setSyncStatus("error");
+  }finally{
+    saveInFlight=false;
+    if(saveQueued){ saveQueued=false; dbxSaveEntries(); }
+  }
+}
+
+function render(){
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  const sorted = [...entries].sort((a,b)=>b.date.localeCompare(a.date));
+  let currentKey = null, ul = null;
+
+  let lastDate = null;
+  for(const e of sorted){
+    const [y,m,d] = e.date.split("-").map(Number);
+    const key = y+"-"+m;
+    if(key !== currentKey){
+      currentKey = key;
+      lastDate = null;
+      const section = document.createElement("div");
+      const head = document.createElement("div");
+      head.className = "month";
+      const h2 = document.createElement("h2");
+      h2.textContent = monthNames[m-1]+" "+y;
+      head.append(h2);
+      ul = document.createElement("ul");
+      ul.className = "entries";
+      section.append(head, ul);
+      list.append(section);
+    }
+    const dt = new Date(Date.UTC(y,m-1,d));
+    const li = document.createElement("li");
+    li.className = "entry";
+
+    const date = document.createElement("div");
+    date.className = "date";
+    if(e.date !== lastDate){
+      date.innerHTML = '<span class="d">'+String(d).padStart(2,"0")+'</span><span class="m">'+weekdays[dt.getUTCDay()]+'</span>';
+      lastDate = e.date;
+    }
+
+    const mid = document.createElement("div");
+    mid.className = "mid";
+    const cat = document.createElement("span");
+    cat.className = "cat"+(e.category?"":" empty");
+    cat.textContent = e.category || "\u2014";
+    const det = document.createElement("span");
+    det.className = "detail"+(e.detail?"":" empty");
+    det.textContent = e.detail || "\u2014";
+    mid.append(det, cat);
+
+    const amt = document.createElement("div");
+    amt.className = "amount "+(e.amount<0?"expense":"income");
+    amt.textContent = fmt(e.amount);
+
+    li.append(date, mid, amt);
+    li.onclick = () => openSheet(e);
+    ul.append(li);
+  }
+}
+
+/* ---------- edit overlay ---------- */
+const backdrop=document.getElementById("backdrop");
+const sheet=document.getElementById("sheet");
+const handle=document.getElementById("handle");
+const typeExpense=document.getElementById("typeExpense"), typeIncome=document.getElementById("typeIncome");
+const toggleThumb=document.getElementById("toggleThumb");
+const fDate=document.getElementById("f-date"), fCategory=document.getElementById("f-category"), fDetail=document.getElementById("f-detail"), fAmount=document.getElementById("f-amount");
+const saveBtn=document.getElementById("saveBtn"), deleteBtn=document.getElementById("deleteBtn"), closeBtn=document.getElementById("closeBtn");
+const confirmEl=document.getElementById("confirm"), confirmCancel=document.getElementById("confirmCancel"), confirmDelete=document.getElementById("confirmDelete");
+const fabAdd=document.getElementById("fabAdd");
+let editingEntry=null, isExpense=true, dateValue="", isNewEntry=false;
+
+/* ---------- date picker overlay ---------- */
+const calendar=document.getElementById("calendar"), calBackdrop=document.getElementById("calBackdrop"), calTitle=document.getElementById("calTitle"), calGrid=document.getElementById("calGrid");
+const calPrev=document.getElementById("calPrev"), calNext=document.getElementById("calNext"), calOk=document.getElementById("calOk"), calToday=document.getElementById("calToday");
+let calYear=0, calMonth=0, calSelected="", calTarget="field";
+const dateLabel = iso => { const [y,m,d]=iso.split("-").map(Number); return String(d).padStart(2,"0")+" "+monthNames[m-1]+" "+y; };
+function renderCalendar(){
+  calTitle.textContent = monthNames[calMonth]+" "+calYear;
+  const startOffset = (new Date(Date.UTC(calYear,calMonth,1)).getUTCDay()+6)%7;
+  const daysInMonth = new Date(Date.UTC(calYear,calMonth+1,0)).getUTCDate();
+  const daysInPrev = new Date(Date.UTC(calYear,calMonth,0)).getUTCDate();
+  const cells=[];
+  for(let i=startOffset;i>0;i--)cells.push({day:daysInPrev-i+1,outside:true});
+  for(let d=1;d<=daysInMonth;d++)cells.push({day:d,outside:false,iso:calYear+"-"+String(calMonth+1).padStart(2,"0")+"-"+String(d).padStart(2,"0")});
+  let next=1;
+  while(cells.length%7!==0)cells.push({day:next++,outside:true});
+  calGrid.innerHTML="";
+  cells.forEach(c=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="cal-day"+(c.outside?" outside":"")+(!c.outside&&c.iso===calSelected?" selected":"");
+    b.textContent=c.day;
+    if(c.outside)b.disabled=true;
+    else b.onclick=()=>{calSelected=c.iso;renderCalendar()};
+    calGrid.append(b);
+  });
+}
+function openCalendar(target, presetIso){
+  calTarget = target || "field";
+  const seed = presetIso || (calTarget==="field" ? dateValue : "") || iso(new Date());
+  const [y,m]=seed.split("-").map(Number);
+  calYear=y;calMonth=m-1;calSelected=seed;
+  renderCalendar();
+  calBackdrop.classList.add("open");
+  calendar.classList.add("open");
+}
+function closeCalendar(){
+  calBackdrop.classList.remove("open");
+  calendar.classList.remove("open");
+}
+calBackdrop.onclick=closeCalendar;
+fDate.onclick=()=>openCalendar("field");
+calPrev.onclick=()=>{calMonth--;if(calMonth<0){calMonth=11;calYear--}renderCalendar()};
+calNext.onclick=()=>{calMonth++;if(calMonth>11){calMonth=0;calYear++}renderCalendar()};
+calToday.onclick=()=>{
+  const t=new Date();
+  calYear=t.getFullYear();calMonth=t.getMonth();
+  calSelected=calYear+"-"+String(calMonth+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+  renderCalendar();
+};
+calOk.onclick=()=>{
+  if(calSelected){
+    if(calTarget==="field"){dateValue=calSelected;fDate.textContent=dateLabel(dateValue)}
+    else if(calTarget==="rangeFrom"){rangeFromDraft=calSelected;rangeFromBtn.textContent=dateLabel(rangeFromDraft)}
+    else if(calTarget==="rangeTo"){rangeToDraft=calSelected;rangeToBtn.textContent=dateLabel(rangeToDraft)}
+  }
+  closeCalendar();
+};
+
+function setType(expense){
+  isExpense=expense;
+  typeExpense.setAttribute("aria-pressed",expense);
+  typeIncome.setAttribute("aria-pressed",!expense);
+  toggleThumb.style.transform = expense ? "translateX(0)" : "translateX(100%)";
+  toggleThumb.style.background = expense ? "#A178BA" : "#C8E598";
+}
+typeExpense.onclick=()=>setType(true);
+typeIncome.onclick=()=>setType(false);
+
+function openSheet(entry){
+  editingEntry=entry;
+  isNewEntry=false;
+  deleteBtn.style.display="";
+  setType(entry.amount<0);
+  dateValue=entry.date;
+  fDate.textContent=dateLabel(dateValue);
+  fCategory.value=entry.category;
+  fDetail.value=entry.detail;
+  fAmount.value=Math.abs(entry.amount).toFixed(2);
+  backdrop.classList.add("open");
+  sheet.classList.add("open");
+  document.documentElement.style.overflow="hidden";
+}
+function openNewEntrySheet(){
+  editingEntry=null;
+  isNewEntry=true;
+  deleteBtn.style.display="none";
+  setType(true);
+  dateValue=iso(new Date());
+  fDate.textContent=dateLabel(dateValue);
+  fCategory.value="";
+  fDetail.value="";
+  fAmount.value="";
+  backdrop.classList.add("open");
+  sheet.classList.add("open");
+  document.documentElement.style.overflow="hidden";
+  fAmount.focus();
+}
+fabAdd.onclick=openNewEntrySheet;
+function closeSheet(){
+  backdrop.classList.remove("open");
+  sheet.classList.remove("open");
+  sheet.style.transform="";
+  document.documentElement.style.overflow="";
+  editingEntry=null;
+  isNewEntry=false;
+}
+backdrop.onclick=closeSheet;
+closeBtn.onclick=closeSheet;
+deleteBtn.onclick=()=>{
+  if(!editingEntry)return;
+  confirmEl.hidden=false;
+};
+confirmCancel.onclick=()=>{confirmEl.hidden=true};
+function refreshActiveViews(){
+  render();
+  if(monthListEl.style.display!=="none")renderMonthView();
+  if(categoryListEl.style.display!=="none")renderCategoryView();
+  if(monthDetail.classList.contains("open"))renderMonthDetail();
+  if(isConnected())dbxSaveEntries();
+}
+confirmDelete.onclick=()=>{
+  if(!editingEntry)return;
+  const i=entries.indexOf(editingEntry);
+  if(i>-1)entries.splice(i,1);
+  confirmEl.hidden=true;
+  closeSheet();
+  refreshActiveViews();
+};
+saveBtn.onclick=()=>{
+  const abs=Math.abs(parseFloat(fAmount.value)||0);
+  const amount=isExpense?-abs:abs;
+  if(isNewEntry){
+    entries.push({date:dateValue||iso(new Date()), category:fCategory.value.trim(), detail:fDetail.value.trim(), amount});
+  }else{
+    if(!editingEntry)return;
+    editingEntry.date=dateValue||editingEntry.date;
+    editingEntry.category=fCategory.value.trim();
+    editingEntry.detail=fDetail.value.trim();
+    editingEntry.amount=amount;
+  }
+  closeSheet();
+  refreshActiveViews();
+};
+
+// drag the handle down to dismiss — Pointer Events cover touch (iPhone), mouse and pen alike
+let dragStartY=0, dragging=false;
+handle.addEventListener("pointerdown",e=>{
+  dragging=true;dragStartY=e.clientY;
+  sheet.classList.add("dragging");
+  handle.setPointerCapture(e.pointerId);
+});
+handle.addEventListener("pointermove",e=>{
+  if(!dragging)return;
+  const delta=Math.max(0,e.clientY-dragStartY);
+  sheet.style.transform="translateY("+delta+"px)";
+});
+function endDrag(e){
+  if(!dragging)return;
+  dragging=false;
+  sheet.classList.remove("dragging");
+  const delta=Math.max(0,e.clientY-dragStartY);
+  if(delta>120)closeSheet();
+  else sheet.style.transform="";
+}
+handle.addEventListener("pointerup",endDrag);
+handle.addEventListener("pointercancel",endDrag);
+
+const topBar=document.getElementById("topBar");
+function onScroll(){
+  if(window.scrollY>4)topBar.classList.add("scrolled");
+  else topBar.classList.remove("scrolled");
+}
+window.addEventListener("scroll", onScroll, {passive:true});
+onScroll();
+
+/* view switcher */
+const viewSwitchBtns=[...document.querySelectorAll(".view-switch-btn")];
+const viewSwitchThumb=document.getElementById("viewSwitchThumb");
+const listEl=document.getElementById("list");
+const monthListEl=document.getElementById("monthList");
+const categoryListEl=document.getElementById("categoryList");
+const rangeBackdrop=document.getElementById("rangeBackdrop"), rangeModal=document.getElementById("rangeModal");
+const rangeFromBtn=document.getElementById("rangeFromBtn"), rangeToBtn=document.getElementById("rangeToBtn");
+const rangeCancel=document.getElementById("rangeCancel"), rangeApply=document.getElementById("rangeApply");
+let rangeFromDraft="", rangeToDraft="";
+let selectedRange={type:"year", year:new Date().getFullYear()};
+let rangeGranularity="year";
+let catDetailCategory=null;
+function getYearsList(){
+  const currentYear=new Date().getFullYear();
+  const years=new Set([currentYear]);
+  entries.forEach(e=>{const y=parseInt(e.date.slice(0,4),10); if(y<=currentYear)years.add(y)});
+  return [...years].sort((a,b)=>a-b);
+}
+function renderMonthView(){
+  monthListEl.innerHTML="";
+  const byYear={};
+  entries.forEach(e=>{
+    const y=e.date.slice(0,4), m=e.date.slice(5,7);
+    byYear[y]=byYear[y]||{};
+    byYear[y][m]=(byYear[y][m]||0)+e.amount;
+  });
+  Object.keys(byYear).sort((a,b)=>b.localeCompare(a)).forEach(y=>{
+    const months=byYear[y];
+    const yearTotal=Object.values(months).reduce((s,v)=>s+v,0);
+    const section=document.createElement("div");
+    const head=document.createElement("div");
+    head.className="year-header";
+    head.innerHTML='<span class="year">'+y+'</span><span class="year-total '+(yearTotal<0?'neg':'pos')+'">'+fmt(yearTotal)+'</span>';
+    const ul=document.createElement("ul");
+    ul.className="months";
+    Object.keys(months).sort((a,b)=>b.localeCompare(a)).forEach(m=>{
+      const li=document.createElement("li");
+      li.className="month-row";
+      li.innerHTML='<span class="m-name">'+monthNames[parseInt(m,10)-1]+'</span><span class="m-total '+(months[m]<0?'neg':'pos')+'">'+fmt(months[m])+'</span>';
+      li.onclick=()=>openMonthDetail(y+"-"+m);
+      ul.append(li);
+    });
+    section.append(head,ul);
+    monthListEl.append(section);
+  });
+}
+const monthDetail=document.getElementById("monthDetail");
+const mdBack=document.getElementById("mdBack"), mdTitle=document.getElementById("mdTitle"), mdTotal=document.getElementById("mdTotal"), mdBody=document.getElementById("mdBody"), mdDots=document.getElementById("mdDots");
+let monthKeys=[];
+function rebuildMonthKeys(){ monthKeys=[...new Set(entries.map(e=>e.date.slice(0,7)))].sort(); }
+rebuildMonthKeys();
+let mdIndex=-1;
+let monthDetailActive=false;
+let mdCategory=null;
+function renderMonthDetail(){
+  rebuildMonthKeys();
+  if(mdIndex<0||mdIndex>=monthKeys.length)mdIndex=monthKeys.length-1;
+  if(mdIndex<0)return;
+  const key=monthKeys[mdIndex];
+  const [ky,km]=key.split("-").map(Number);
+  const monthEntries=entries.filter(e=>e.date.slice(0,7)===key);
+  mdBody.innerHTML="";
+  if(mdCategory===null){
+    mdTitle.textContent=monthNames[km-1]+" "+ky;
+    const byCategory={};
+    monthEntries.forEach(e=>{
+      const k=e.category||"Uncategorized";
+      byCategory[k]=(byCategory[k]||0)+e.amount;
+    });
+    const total=Object.values(byCategory).reduce((s,v)=>s+v,0);
+    mdTotal.textContent=fmt(total);
+    mdTotal.className="md-total "+(total<0?"neg":"pos");
+    const ul=document.createElement("ul");
+    ul.className="months";
+    Object.keys(byCategory).sort((a,b)=>byCategory[b]-byCategory[a]).forEach(cat=>{
+      const li=document.createElement("li");
+      li.className="month-row";
+      const v=byCategory[cat];
+      li.innerHTML='<span class="m-name">'+cat+'</span><span class="m-total '+(v<0?'neg':'pos')+'">'+fmt(v)+'</span>';
+      li.onclick=()=>{mdCategory=cat;renderMonthDetail()};
+      ul.append(li);
+    });
+    mdBody.append(ul);
+    mdDots.style.display="";
+    mdDots.innerHTML="";
+    monthKeys.forEach((k,i)=>{
+      const dot=document.createElement("span");
+      dot.className="md-dot"+(i===mdIndex?" active":"");
+      mdDots.append(dot);
+    });
+    const activeDot=mdDots.children[mdIndex];
+    if(activeDot)activeDot.scrollIntoView({inline:"center",block:"nearest"});
+  }else{
+    mdTitle.textContent=mdCategory;
+    const catEntries=monthEntries.filter(e=>(e.category||"Uncategorized")===mdCategory);
+    const total=catEntries.reduce((s,e)=>s+e.amount,0);
+    mdTotal.textContent=fmt(total);
+    mdTotal.className="md-total "+(total<0?"neg":"pos");
+    const ul=document.createElement("ul");
+    ul.className="entries";
+    const sorted=[...catEntries].sort((a,b)=>b.date.localeCompare(a.date));
+    let lastDate=null;
+    sorted.forEach(e=>{
+      const [ey,em,ed]=e.date.split("-").map(Number);
+      const dt=new Date(Date.UTC(ey,em-1,ed));
+      const li=document.createElement("li");
+      li.className="entry";
+      const date=document.createElement("div");
+      date.className="date";
+      if(e.date!==lastDate){
+        date.innerHTML='<span class="d">'+String(ed).padStart(2,"0")+'</span><span class="m">'+weekdays[dt.getUTCDay()]+'</span>';
+        lastDate=e.date;
+      }
+      const mid=document.createElement("div");
+      mid.className="mid";
+      const cat=document.createElement("span");
+      cat.className="cat"+(e.category?"":" empty");
+      cat.textContent=e.category||"\u2014";
+      const det=document.createElement("span");
+      det.className="detail"+(e.detail?"":" empty");
+      det.textContent=e.detail||"\u2014";
+      mid.append(det,cat);
+      const amt=document.createElement("div");
+      amt.className="amount "+(e.amount<0?"expense":"income");
+      amt.textContent=fmt(e.amount);
+      li.append(date,mid,amt);
+      li.onclick=()=>openSheet(e);
+      ul.append(li);
+    });
+    mdBody.append(ul);
+    mdDots.style.display="none";
+  }
+}
+function openMonthDetail(key){
+  rebuildMonthKeys();
+  const i=monthKeys.indexOf(key);
+  if(i<0)return;
+  mdIndex=i;
+  mdCategory=null;
+  monthDetailActive=true;
+  renderMonthDetail();
+  monthDetail.classList.add("open");
+  monthListEl.style.display="none";
+}
+function closeMonthDetail(){
+  monthDetailActive=false;
+  mdCategory=null;
+  monthDetail.classList.remove("open");
+  monthListEl.style.display="";
+  renderMonthView();
+}
+mdBack.onclick=()=>{
+  if(mdCategory!==null){
+    mdCategory=null;
+    renderMonthDetail();
+  }else{
+    closeMonthDetail();
+  }
+};
+let mdDragStartX=0, mdDragging=false;
+mdBody.addEventListener("pointerdown",e=>{
+  mdDragging=true;mdDragStartX=e.clientX;
+});
+function mdEndDrag(e){
+  if(!mdDragging)return;
+  mdDragging=false;
+  if(mdCategory!==null)return;
+  const delta=e.clientX-mdDragStartX;
+  if(delta<-60 && mdIndex<monthKeys.length-1){mdIndex++;renderMonthDetail()}
+  else if(delta>60 && mdIndex>0){mdIndex--;renderMonthDetail()}
+}
+mdBody.addEventListener("pointerup",mdEndDrag);
+mdBody.addEventListener("pointercancel",mdEndDrag);
+function rangeLabel(){
+  if(selectedRange.type==="year")return String(selectedRange.year);
+  if(selectedRange.type==="month"){
+    const [ry,rm]=selectedRange.key.split("-").map(Number);
+    return monthNames[rm-1]+" "+ry;
+  }
+  return dateLabel(selectedRange.from)+" \u2013 "+dateLabel(selectedRange.to);
+}
+function inRange(e){
+  if(selectedRange.type==="year")return e.date.slice(0,4)===String(selectedRange.year);
+  if(selectedRange.type==="month")return e.date.slice(0,7)===selectedRange.key;
+  return e.date>=selectedRange.from && e.date<=selectedRange.to;
+}
+function renderCategoryView(){
+  rebuildMonthKeys();
+  categoryListEl.innerHTML="";
+
+  const gran=document.createElement("div");
+  gran.className="range-bar";
+  [["year","Year"],["month","Month"]].forEach(([g,label])=>{
+    const btn=document.createElement("button");
+    btn.type="button";
+    btn.className="range-chip";
+    btn.textContent=label;
+    btn.setAttribute("aria-pressed", rangeGranularity===g?"true":"false");
+    btn.onclick=()=>{
+      if(rangeGranularity===g)return;
+      rangeGranularity=g;
+      catDetailCategory=null;
+      selectedRange = g==="year" ? {type:"year", year:new Date().getFullYear()} : {type:"month", key:monthKeys[monthKeys.length-1]};
+      renderCategoryView();
+    };
+    gran.append(btn);
+  });
+  categoryListEl.append(gran);
+
+  if(catDetailCategory===null){
+    const bar=document.createElement("div");
+    bar.className="range-bar";
+    bar.style.top="64px";
+    if(rangeGranularity==="year"){
+      [...getYearsList()].sort((a,b)=>b-a).forEach(y=>{
+        const chip=document.createElement("button");
+        chip.type="button";
+        chip.className="range-chip";
+        chip.textContent=y;
+        chip.setAttribute("aria-pressed", selectedRange.type==="year"&&selectedRange.year===y?"true":"false");
+        chip.onclick=()=>{selectedRange={type:"year",year:y};renderCategoryView()};
+        bar.append(chip);
+      });
+      const customChip=document.createElement("button");
+      customChip.type="button";
+      customChip.className="range-chip";
+      customChip.textContent = selectedRange.type==="custom" ? rangeLabel() : "Custom range";
+      customChip.setAttribute("aria-pressed", selectedRange.type==="custom"?"true":"false");
+      customChip.onclick=openRangeModal;
+      bar.append(customChip);
+    }else{
+      monthKeys.forEach(k=>{
+        const [ky,km]=k.split("-").map(Number);
+        const chip=document.createElement("button");
+        chip.type="button";
+        chip.className="range-chip";
+        chip.textContent=monthNames[km-1].slice(0,3)+" "+ky;
+        chip.setAttribute("aria-pressed", selectedRange.type==="month"&&selectedRange.key===k?"true":"false");
+        chip.onclick=()=>{selectedRange={type:"month",key:k};renderCategoryView()};
+        bar.append(chip);
+      });
+    }
+    categoryListEl.append(bar);
+
+    const filtered=entries.filter(inRange);
+    const byCategory={};
+    filtered.forEach(e=>{
+      const key=e.category||"Uncategorized";
+      byCategory[key]=(byCategory[key]||0)+e.amount;
+    });
+    const total=Object.values(byCategory).reduce((s,v)=>s+v,0);
+
+    const head=document.createElement("div");
+    head.className="year-header";
+    head.style.top="128px";
+    head.innerHTML='<span class="year">'+rangeLabel()+'</span><span class="year-total '+(total<0?'neg':'pos')+'">'+fmt(total)+'</span>';
+    categoryListEl.append(head);
+
+    const ul=document.createElement("ul");
+    ul.className="months";
+    Object.keys(byCategory).sort((a,b)=>byCategory[b]-byCategory[a]).forEach(cat=>{
+      const li=document.createElement("li");
+      li.className="month-row";
+      const v=byCategory[cat];
+      li.innerHTML='<span class="m-name">'+cat+'</span><span class="m-total '+(v<0?'neg':'pos')+'">'+fmt(v)+'</span>';
+      li.onclick=()=>{catDetailCategory=cat;renderCategoryView()};
+      ul.append(li);
+    });
+    categoryListEl.append(ul);
+  }else{
+    const filtered=entries.filter(inRange).filter(e=>(e.category||"Uncategorized")===catDetailCategory);
+    const total=filtered.reduce((s,e)=>s+e.amount,0);
+
+    const head=document.createElement("div");
+    head.className="year-header";
+    head.style.top="0px";
+    const backBtn=document.createElement("button");
+    backBtn.type="button";
+    backBtn.className="md-back";
+    backBtn.style.marginLeft="-8px";
+    backBtn.setAttribute("aria-label","Back");
+    backBtn.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+    backBtn.onclick=()=>{catDetailCategory=null;renderCategoryView()};
+    const titleSpan=document.createElement("span");
+    titleSpan.className="year";
+    titleSpan.style.flex="1";
+    titleSpan.textContent=catDetailCategory;
+    const totalSpan=document.createElement("span");
+    totalSpan.className="year-total "+(total<0?"neg":"pos");
+    totalSpan.textContent=fmt(total);
+    head.append(backBtn,titleSpan,totalSpan);
+    categoryListEl.append(head);
+
+    const ul=document.createElement("ul");
+    ul.className="entries";
+    const sorted=[...filtered].sort((a,b)=>b.date.localeCompare(a.date));
+    let lastDate=null;
+    sorted.forEach(e=>{
+      const [ey,em,ed]=e.date.split("-").map(Number);
+      const dt=new Date(Date.UTC(ey,em-1,ed));
+      const li=document.createElement("li");
+      li.className="entry";
+      const date=document.createElement("div");
+      date.className="date";
+      if(e.date!==lastDate){
+        date.innerHTML='<span class="d">'+String(ed).padStart(2,"0")+'</span><span class="m">'+weekdays[dt.getUTCDay()]+'</span>';
+        lastDate=e.date;
+      }
+      const mid=document.createElement("div");
+      mid.className="mid";
+      const cat=document.createElement("span");
+      cat.className="cat"+(e.category?"":" empty");
+      cat.textContent=e.category||"\u2014";
+      const det=document.createElement("span");
+      det.className="detail"+(e.detail?"":" empty");
+      det.textContent=e.detail||"\u2014";
+      mid.append(det,cat);
+      const amt=document.createElement("div");
+      amt.className="amount "+(e.amount<0?"expense":"income");
+      amt.textContent=fmt(e.amount);
+      li.append(date,mid,amt);
+      li.onclick=()=>openSheet(e);
+      ul.append(li);
+    });
+    categoryListEl.append(ul);
+  }
+}
+let catDragStartX=0, catDragging=false;
+categoryListEl.addEventListener("pointerdown",e=>{
+  if(catDetailCategory!==null)return;
+  catDragging=true;catDragStartX=e.clientX;
+});
+function catEndDrag(e){
+  if(!catDragging)return;
+  catDragging=false;
+  if(catDetailCategory!==null)return;
+  const delta=e.clientX-catDragStartX;
+  if(Math.abs(delta)<60)return;
+  if(rangeGranularity==="year"){
+    const yearsList=getYearsList();
+    const curYear=selectedRange.type==="year"?selectedRange.year:yearsList[yearsList.length-1];
+    const idx=yearsList.indexOf(curYear);
+    let newIdx=idx;
+    if(delta<0 && idx<yearsList.length-1)newIdx=idx+1;
+    else if(delta>0 && idx>0)newIdx=idx-1;
+    if(newIdx!==idx){selectedRange={type:"year",year:yearsList[newIdx]};renderCategoryView()}
+  }else{
+    const curKey=selectedRange.type==="month"?selectedRange.key:monthKeys[monthKeys.length-1];
+    const idx=monthKeys.indexOf(curKey);
+    let newIdx=idx;
+    if(delta<0 && idx<monthKeys.length-1)newIdx=idx+1;
+    else if(delta>0 && idx>0)newIdx=idx-1;
+    if(newIdx!==idx){selectedRange={type:"month",key:monthKeys[newIdx]};renderCategoryView()}
+  }
+}
+categoryListEl.addEventListener("pointerup",catEndDrag);
+categoryListEl.addEventListener("pointercancel",catEndDrag);
+function openRangeModal(){
+  rangeFromDraft = selectedRange.type==="custom" ? selectedRange.from : iso(new Date());
+  rangeToDraft = selectedRange.type==="custom" ? selectedRange.to : iso(new Date());
+  rangeFromBtn.textContent=dateLabel(rangeFromDraft);
+  rangeToBtn.textContent=dateLabel(rangeToDraft);
+  rangeBackdrop.classList.add("open");
+  rangeModal.classList.add("open");
+}
+function closeRangeModal(){
+  rangeBackdrop.classList.remove("open");
+  rangeModal.classList.remove("open");
+}
+rangeBackdrop.onclick=closeRangeModal;
+rangeCancel.onclick=closeRangeModal;
+rangeFromBtn.onclick=()=>openCalendar("rangeFrom", rangeFromDraft);
+rangeToBtn.onclick=()=>openCalendar("rangeTo", rangeToDraft);
+rangeApply.onclick=()=>{
+  if(rangeFromDraft && rangeToDraft){
+    const from = rangeFromDraft<=rangeToDraft ? rangeFromDraft : rangeToDraft;
+    const to = rangeFromDraft<=rangeToDraft ? rangeToDraft : rangeFromDraft;
+    selectedRange={type:"custom", from, to};
+  }
+  closeRangeModal();
+  renderCategoryView();
+};
+function switchView(view){
+  listEl.style.display="none";
+  monthListEl.style.display="none";
+  categoryListEl.style.display="none";
+  monthDetail.classList.remove("open");
+  if(view==="list"){
+    listEl.style.display="";
+  }else if(view==="month"){
+    if(monthDetailActive){
+      renderMonthDetail();
+      monthDetail.classList.add("open");
+    }else{
+      monthListEl.style.display="";
+      renderMonthView();
+    }
+  }else if(view==="category"){
+    categoryListEl.style.display="";
+    renderCategoryView();
+  }
+}
+let lastMonthTabClick=0;
+viewSwitchBtns.forEach((btn)=>{
+  btn.onclick=()=>{
+    viewSwitchBtns.forEach(b=>b.setAttribute("aria-pressed","false"));
+    btn.setAttribute("aria-pressed","true");
+    viewSwitchThumb.style.left=btn.offsetLeft+"px";
+    if(btn.dataset.view==="month"){
+      const now=Date.now();
+      if(now-lastMonthTabClick<350)monthDetailActive=false;
+      lastMonthTabClick=now;
+    }
+    switchView(btn.dataset.view);
+  };
+});
+const initialViewBtn=viewSwitchBtns.find(b=>b.getAttribute("aria-pressed")==="true")||viewSwitchBtns[0];
+if(initialViewBtn)viewSwitchThumb.style.left=initialViewBtn.offsetLeft+"px";
+
+/* ---------- settings — connect / disconnect Dropbox ---------- */
+const fabSettings=document.getElementById("fabSettings");
+const settingsModal=document.getElementById("settingsModal");
+const settingsStatus=document.getElementById("settingsStatus");
+const settingsAppKey=document.getElementById("settingsAppKey");
+const settingsActionBtn=document.getElementById("settingsActionBtn");
+const settingsClose=document.getElementById("settingsClose");
+
+function setSyncStatus(state){
+  const map={
+    connecting:"Connecting to Dropbox\u2026",
+    loading:"Loading your data\u2026",
+    saving:"Saving\u2026",
+    ok: isConnected() ? "Connected to Dropbox" : "Not connected",
+    error:"Something went wrong. Check your App Key and try again."
+  };
+  settingsStatus.textContent = map[state] || "";
+}
+function renderSettings(){
+  settingsAppKey.value = getAppKey();
+  if(isConnected()){
+    setSyncStatus("ok");
+    settingsActionBtn.textContent="Disconnect";
+    settingsActionBtn.className="btn-danger";
+    settingsActionBtn.style.width="100%";
+    settingsActionBtn.style.borderRadius="999px";
+    settingsActionBtn.onclick=()=>{ disconnectDropbox(); };
+  }else{
+    setSyncStatus("ok");
+    settingsActionBtn.textContent="Connect to Dropbox";
+    settingsActionBtn.className="cal-ok";
+    settingsActionBtn.onclick=()=>{
+      const key=settingsAppKey.value.trim();
+      if(!key){ settingsStatus.textContent="Please paste your Dropbox App Key first."; return; }
+      connectDropbox(key);
+    };
+  }
+}
+fabSettings.onclick=()=>{ renderSettings(); settingsModal.hidden=false; };
+settingsClose.onclick=()=>{ settingsModal.hidden=true; };
+
+function renderActiveViewOnly(){
+  render();
+  if(monthListEl.style.display!=="none")renderMonthView();
+  if(categoryListEl.style.display!=="none")renderCategoryView();
+  if(monthDetail.classList.contains("open"))renderMonthDetail();
+}
+
+(async function bootstrap(){
+  render();
+  renderMonthView();
+
+  const params=new URLSearchParams(window.location.search);
+  const code=params.get("code");
+  if(code){
+    settingsModal.hidden=false;
+    setSyncStatus("connecting");
+    try{
+      await exchangeCodeForToken(code);
+      history.replaceState({}, "", redirectUri());
+    }catch(err){
+      setSyncStatus("error");
+    }
+  }
+  if(isConnected()){
+    setSyncStatus("loading");
+    try{
+      const loaded=await dbxLoadEntries();
+      entries.length=0;
+      entries.push(...loaded);
+    }catch(err){
+      setSyncStatus("error");
+    }
+    renderActiveViewOnly();
+  }
+  renderSettings();
+})();
+</script>
+</body>
+</html>
